@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>模拟钢琴 · 88键全键</title>
+<style>
+  :root{
+    --white-w: 44px;                       /* 白键宽度，全键固定不压缩 */
+    --black-w: calc(var(--white-w) * .62); /* 黑键宽度 */
+    --key-h: 210px;
+    --accent: #f0b429;
+    --text: #e9edf4;
+    --muted: #8b93a3;
+    --panel: #161a21;
+    --line: #262c37;
+  }
+  *{ box-sizing: border-box; }
+  html{ height:100%; }
+  body{
+    margin:0;
+    min-height:100%;
+    padding: 24px 18px 30px;
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(940px 520px at 50% -12%, #1e2636 0%, transparent 68%),
+      radial-gradient(620px 420px at 88% 112%, #241b12 0%, transparent 62%),
+      #0e1015;
+    display:flex; align-items:center; justify-content:center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .stage{
+    width:100%; max-width: 1060px;
+    display:flex; flex-direction:column; gap:14px;
+  }
+
+  /* ---------- 头部 ---------- */
+  .head{ display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+  h1{ margin:0; font-size: 20px; font-weight: 650; letter-spacing:.01em; }
+  .sub{ margin:6px 0 0; font-size: 12px; color: var(--muted); letter-spacing:.02em; }
+  .readout{
+    font-family: "SF Mono", ui-monospace, Consolas, monospace;
+    font-size: 12px; color: var(--accent);
+    background: rgba(240,180,41,.08);
+    border: 1px solid rgba(240,180,41,.22);
+    padding: 6px 12px; border-radius: 999px;
+    white-space: nowrap; min-width: 132px; text-align:center;
+  }
+
+  /* ---------- 控制条 ---------- */
+  .controls{
+    display:flex; flex-wrap: wrap; align-items:center; gap: 12px 22px;
+    padding: 11px 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .ctrl{ display:flex; align-items:center; gap:9px; }
+  .lab{
+    font-size: 11px; color: var(--muted);
+    letter-spacing:.14em; text-transform: uppercase;
+  }
+  .val{
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 12px; color: var(--text); min-width: 26px; text-align:right;
+  }
+  input[type="range"]{
+    -webkit-appearance:none; appearance:none;
+    width: 124px; height: 4px; border-radius: 3px; outline:none;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 70%, #394050 70%);
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:#f6f8fc; border: 2px solid var(--accent); cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,.6);
+  }
+  input[type="range"]::-moz-range-thumb{
+    width:12px; height:12px; border-radius:50%;
+    background:#f6f8fc; border: 2px solid var(--accent); cursor:pointer;
+  }
+  .seg{ display:flex; background:#0f1218; border:1px solid var(--line); border-radius:9px; padding:3px; gap:2px; }
+  .seg button{
+    font: inherit; font-size: 12px;
+    padding: 5px 11px; border:0; border-radius:6px; cursor:pointer;
+    background: transparent; color: var(--muted);
+    transition: background .15s ease, color .15s ease;
+  }
+  .seg button:hover{ color: var(--text); }
+  .seg button.on{ background:#2b3240; color: var(--text); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+
+  .toggle{
+    font: inherit; font-size: 12px;
+    display:flex; align-items:center; gap:8px;
+    padding: 6px 14px; border-radius:999px; cursor:pointer;
+    background:#0f1218; border:1px solid var(--line); color: var(--muted);
+    transition: all .18s ease;
+  }
+  .toggle .dot{ width:7px; height:7px; border-radius:50%; background:#4a5262; transition: all .18s ease; }
+  .toggle[aria-pressed="true"]{
+    color:#1a1405; background: var(--accent); border-color: var(--accent);
+    box-shadow: 0 0 18px -4px rgba(240,180,41,.75);
+  }
+  .toggle[aria-pressed="true"] .dot{ background:#1a1405; }
+
+  .ghost{
+    font: inherit; font-size: 12px;
+    display:flex; align-items:center; gap:6px;
+    padding: 6px 12px; border-radius:999px; cursor:pointer;
+    background: transparent; border:1px solid var(--line); color: var(--muted);
+    transition: all .15s ease;
+  }
+  .ghost:hover{ color: var(--text); border-color:#3a4250; }
+
+  /* ---------- 八度切换 ---------- */
+  .octave{
+    display:flex; align-items:center; gap:2px;
+    background:#0f1218; border:1px solid var(--line); border-radius:9px; padding:3px;
+  }
+  .oct-btn{
+    font: inherit; font-size: 11px; line-height:1;
+    width: 26px; height: 22px; padding:0;
+    display:flex; align-items:center; justify-content:center;
+    border:0; border-radius:6px; cursor:pointer;
+    background: transparent; color: var(--muted);
+    transition: background .15s ease, color .15s ease;
+  }
+  .oct-btn:hover:not(:disabled){ background:#2b3240; color: var(--text); }
+  .oct-btn:disabled{ opacity:.28; cursor: default; }
+  .oct-val{
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; color: var(--text);
+    min-width: 62px; text-align:center; letter-spacing:.02em;
+    user-select:none;
+  }
+
+  /* ---------- 坐标自检 ---------- */
+  .ghost.on{ color:#0e1015; background: var(--accent); border-color: var(--accent); }
+  #probe{
+    position: fixed; inset:0; z-index: 200; pointer-events:none; display:none;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  #probe.on{ display:block; }
+  #probe .v, #probe .h{ position:absolute; background: rgba(240,180,41,.85); }
+  #probe .v{ top:0; bottom:0; width:1px; }
+  #probe .h{ left:0; right:0; height:1px; }
+  #probe .dot{
+    position:absolute; width:9px; height:9px; margin:-4.5px 0 0 -4.5px;
+    border:1.5px solid #f0b429; border-radius:50%;
+  }
+  #probe .hud{
+    position:absolute; left:10px; top:10px; max-width: 460px;
+    background: rgba(8,10,14,.92); border:1px solid rgba(240,180,41,.34);
+    border-radius:8px; padding:8px 11px; font-size:11px; line-height:1.75;
+    color:#e9edf4; white-space:pre-wrap; word-break:break-all;
+  }
+  #probe .hud b{ color: var(--accent); font-weight:600; }
+
+  /* ---------- 琴体（横向滚动容器） ---------- */
+  .piano{
+    position: relative;
+    padding: 12px 0 0;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #2a303b 0%, #191d25 100%);
+    border: 1px solid #333b49;
+    box-shadow: 0 26px 60px -24px rgba(0,0,0,.95), inset 0 1px 0 rgba(255,255,255,.07);
+    overflow-x: auto; overflow-y: hidden;
+    touch-action: none;              /* 触摸手势全部由 JS 控制（弹奏 / 双指平移） */
+    user-select: none; -webkit-user-select: none;
+    scrollbar-width: thin;
+    scrollbar-color: #4a5364 transparent;
+  }
+  .piano::-webkit-scrollbar{ height: 9px; }
+  .piano::-webkit-scrollbar-track{ background: rgba(0,0,0,.28); border-radius: 0 0 18px 18px; }
+  .piano::-webkit-scrollbar-thumb{
+    background:#4a5364; border-radius: 5px;
+    border: 2px solid #1c212a;
+  }
+  .piano::-webkit-scrollbar-thumb:hover{ background:#5c6678; }
+
+  /* 琴键区：宽度 = 白键宽 × 52 */
+  .keys{
+    position: relative;
+    height: var(--key-h);
+    width: calc(var(--white-w) * 52);
+    margin: 0 12px;
+  }
+  .whites{ display:flex; height:100%; }
+  .key-w{
+    position: relative; flex: 0 0 var(--white-w); width: var(--white-w);
+    border-right: 1px solid #c8c2b4;
+    border-radius: 0 0 7px 7px;
+    background: linear-gradient(180deg,#fffefb 0%, #f6f3eb 66%, #e4dfd3 100%);
+    box-shadow: inset 0 -4px 0 rgba(0,0,0,.10), inset 0 1px 0 #fff, 0 4px 10px rgba(0,0,0,.34);
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-end;
+    padding-bottom: 9px; gap: 2px;
+    cursor: pointer;
+    transition: transform .045s ease, background .1s ease, box-shadow .1s ease;
+  }
+  .key-w .kb{ font-size: 11px; font-weight: 700; color:#a79f8e; line-height:1; }
+  .key-w .nm{ font-size: 9px; color:#c3bcac; letter-spacing:.02em; line-height:1; }
+  .key-w.is-c .nm{ color:#8f8776; font-weight: 700; }
+  .key-w.active{
+    background: linear-gradient(180deg,#fff6dc 0%, #ffe7ad 72%, #f0cf83 100%);
+    transform: translateY(3px);
+    box-shadow: inset 0 3px 8px rgba(160,110,0,.20), inset 0 -2px 0 rgba(0,0,0,.10);
+  }
+  .key-w.active .kb{ color:#8a6512; }
+  .key-w.active .nm{ color:#a37c1c; }
+  .key-w.sustained::after{
+    content:''; position:absolute; left:22%; right:22%; bottom:4px; height:3px;
+    border-radius:2px; background: var(--accent); opacity:.6;
+    box-shadow: 0 0 10px rgba(240,180,41,.8);
+  }
+
+  .blacks{ position:absolute; inset:0; pointer-events:none; }
+  .key-b{
+    position:absolute; top:0; height: 61%;
+    pointer-events: auto; cursor: pointer;
+    border-radius: 0 0 6px 6px;
+    background: linear-gradient(180deg,#3c434f 0%, #1b2029 58%, #0a0c11 100%);
+    box-shadow: 0 7px 14px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.16), inset 0 -3px 0 rgba(0,0,0,.65);
+    display:flex; align-items:flex-end; justify-content:center;
+    padding-bottom: 6px;
+    transition: transform .045s ease, background .1s ease, box-shadow .1s ease;
+  }
+  .key-b .kb{ font-size: 9px; font-weight: 600; color:#79818f; line-height:1; }
+  .key-b.active{
+    background: linear-gradient(180deg,#8a6a1e 0%, #5c4510 60%, #2b2008 100%);
+    transform: translateY(3px);
+    box-shadow: 0 3px 8px rgba(0,0,0,.7), inset 0 2px 6px rgba(0,0,0,.5);
+  }
+  .key-b.active .kb{ color:#ffd978; }
+  .key-b.sustained::after{
+    content:''; position:absolute; left:24%; right:24%; bottom:3px; height:2.5px;
+    border-radius:2px; background: var(--accent); opacity:.75;
+    box-shadow: 0 0 10px rgba(240,180,41,.9);
+  }
+
+  /* 键盘映射标（只在有键盘映射的键上显示） */
+  .key-w .kb{ color:#b3aa97; }
+  .key-w.has-map .kb{ color:#8a8270; }
+
+  /* ---------- 底部信息条：当前可见音域 ---------- */
+  .footer{
+    display:flex; align-items:center; justify-content:space-between; gap:14px;
+    margin-top: 2px; font-size: 11.5px; color: var(--muted);
+  }
+  .range{
+    font-family: ui-monospace, Consolas, monospace;
+    letter-spacing: .02em; white-space: nowrap;
+  }
+  .range b{ color:#c3cbd8; font-weight:600; }
+  .tips{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .tips kbd{
+    font-family: ui-monospace, Consolas, monospace; font-size: 10.5px;
+    padding: 1px 5px; border-radius: 4px; color:#cfd6e2;
+    background:#1b2029; border:1px solid #313846; border-bottom-width:2px;
+  }
+  .tips .sep{ opacity:.3; }
+
+  /* ---------- 竖屏引导 ---------- */
+  .rotate{
+    display:none;
+    position:fixed; inset:0; z-index:99;
+    background:
+      radial-gradient(760px 460px at 50% 22%, #1c2433 0%, transparent 70%),
+      #0b0d12;
+    flex-direction:column; align-items:center; justify-content:center;
+    gap: 26px; text-align:center; padding: 32px;
+  }
+  .rotate svg{ width: 84px; height: 84px; color: var(--accent); animation: tip 2.4s ease-in-out infinite; }
+  @keyframes tip{
+    0%, 42%  { transform: rotate(0deg); }
+    58%, 88% { transform: rotate(-90deg); }
+    100%     { transform: rotate(-90deg); }
+  }
+  .rotate h2{ margin:0; font-size: 17px; font-weight: 620; letter-spacing:.02em; }
+  .rotate p{ margin:0; font-size: 12.5px; line-height:1.9; color: var(--muted); max-width: 264px; }
+  .rotate .tag{
+    font-family: ui-monospace, Consolas, monospace; font-size:11px;
+    color: var(--accent); border:1px solid rgba(240,180,41,.3);
+    background: rgba(240,180,41,.08);
+    padding: 5px 12px; border-radius: 999px;
+  }
+
+  /* ================= 手机横屏 ================= */
+  @media (orientation: landscape) and (max-height: 560px){
+    :root{ --white-w: 42px; }
+    html,body{ height:100%; overflow:hidden; }
+    body{ padding: 8px 12px; align-items: stretch; }
+    .stage{ max-width:none; height:100%; gap:8px; justify-content:flex-start; }
+    .head{ flex:0 0 auto; align-items:center; }
+    h1{ font-size: 14px; }
+    .sub{ display:none; }
+    .readout{ font-size:11px; padding:4px 10px; min-width:0; }
+
+    .controls{ flex:0 0 auto; padding:6px 12px; gap:8px 14px; border-radius:10px; flex-wrap:nowrap; }
+    .ctrl{ gap:7px; }
+    .lab{ font-size:10px; letter-spacing:.1em; }
+    .val{ font-size:11px; min-width:22px; }
+    input[type="range"]{ width:76px; }
+    .seg{ padding:2px; }
+    .seg button{ padding:4px 8px; font-size:11px; }
+    .toggle{ padding:4px 11px; font-size:11px; }
+    .ghost{ padding:4px 10px; font-size:11px; }
+    .octave{ padding:2px; }
+    .oct-btn{ width:22px; height:20px; font-size:10px; }
+    .oct-val{ font-size:10px; min-width:52px; }
+
+    .piano{
+      flex:1 1 auto; min-height:0;
+      display:flex; flex-direction:column;
+      padding: 8px 0 0; border-radius:14px;
+    }
+    .keys{ flex:1 1 auto; height:auto; min-height:0; margin: 0 10px; }
+    .key-w .kb{ font-size:10px; }
+    .key-w{ padding-bottom:6px; }
+    .key-w .nm{ font-size:8.5px; }
+    .key-b{ height:59%; }
+    .key-b .kb{ font-size:8.5px; }
+
+    .footer{ flex:0 0 auto; font-size:10.5px; margin-top:0; }
+    .tips{ display:none; }
+  }
+  @media (orientation: landscape) and (max-height: 380px){
+    :root{ --white-w: 38px; }
+    .controls{ padding:4px 10px; gap:6px 12px; }
+    .seg button{ padding:3px 7px; }
+    .key-w{ padding-bottom:5px; }
+    .oct-btn{ width:20px; height:18px; }
+    .oct-val{ min-width:46px; font-size:9.5px; }
+  }
+
+  /* 竖屏 → 引导横屏 */
+  @media (orientation: portrait) and (max-width: 720px){
+    .rotate{ display:flex; }
+  }
+  @media (orientation: landscape){
+    .rotate{ display:none !important; }
+  }
+
+  /* 窄桌面窗口（非手机） */
+  @media (max-width: 720px) and (min-height: 561px){
+    :root{ --white-w: 40px; --key-h: 190px; }
+    body{ padding:16px 10px 22px; }
+    h1{ font-size:17px; }
+    .controls{ gap:10px 14px; padding:10px 12px; }
+    input[type="range"]{ width:96px; }
+    .readout{ font-size:11px; min-width:0; }
+    .tips .keyhint{ display:none; }
+  }
+</style>
+</head>
+<body>
+<main class="stage">
+  <header class="head">
+    <div>
+      <h1>模拟钢琴</h1>
+      <p class="sub">88 键 · A0–C8 · 默认停在中央 C，双指拖动或滚动查看全键</p>
+    </div>
+    <div class="readout" id="readout" aria-live="polite">—</div>
+  </header>
+
+  <section class="controls">
+    <div class="ctrl">
+      <span class="lab">音量</span>
+      <input type="range" id="volume" min="0" max="100" value="70" aria-label="音量">
+      <span class="val" id="volumeOut">70</span>
+    </div>
+    <div class="ctrl">
+      <span class="lab">音色</span>
+      <div class="seg" id="wave" role="group" aria-label="音色">
+        <button type="button" data-wave="piano" class="on">钢琴</button>
+        <button type="button" data-wave="triangle">三角波</button>
+        <button type="button" data-wave="sine">正弦波</button>
+        <button type="button" data-wave="square">方波</button>
+        <button type="button" data-wave="sawtooth">锯齿波</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <span class="lab">八度</span>
+      <div class="octave">
+        <button type="button" class="oct-btn" id="octDown" aria-label="降八度" title="降八度（← 方向键）">◀</button>
+        <span class="oct-val" id="octaveBadge">C4–C6</span>
+        <button type="button" class="oct-btn" id="octUp" aria-label="升八度" title="升八度（→ 方向键）">▶</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <span class="lab">延音</span>
+      <button type="button" id="sustain" class="toggle" aria-pressed="false">
+        <span class="dot"></span><span id="sustainText">关</span>
+      </button>
+    </div>
+    <button type="button" class="ghost" id="homeC4" title="回到中央 C（键盘 C4–C6 区域）">⟲ C4</button>
+    <button type="button" class="ghost" id="probeBtn" title="坐标自检：显示鼠标位置与浏览器实际收到的坐标">⌖ 自检</button>
+  </section>
+
+  <div class="piano" id="piano">
+    <div class="keys" id="keys">
+      <div class="whites" id="whites"></div>
+      <div class="blacks" id="blacks"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="range">当前可见：<b id="rangeText">—</b></div>
+    <div class="tips">
+      <span class="keyhint"><kbd>Z</kbd>–<kbd>M</kbd> / <kbd>Q</kbd>–<kbd>I</kbd> 两个八度 <kbd>S</kbd><kbd>D</kbd><kbd>G</kbd><kbd>H</kbd><kbd>J</kbd> 黑键 · <kbd>←</kbd><kbd>→</kbd> 切八度</span>
+      <span class="sep">·</span>
+      <span>双指拖动 / 滚轮 / 滚动条 平移</span>
+    </div>
+  </div>
+</main>
+
+<!-- 坐标自检浮层 -->
+<div id="probe" aria-hidden="true">
+  <div class="v"></div><div class="h"></div><div class="dot"></div>
+  <div class="hud"></div>
+</div>
+
+<!-- 竖屏旋转引导 -->
+<div class="rotate" id="rotate" aria-hidden="true">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+       stroke-linecap="round" stroke-linejoin="round">
+    <rect x="7" y="2.5" width="10" height="19" rx="2.2"></rect>
+    <line x1="10.5" y1="18.6" x2="13.5" y2="18.6"></line>
+    <path d="M20.5 8.5a8.5 8.5 0 0 0-3-4.2" opacity=".55"></path>
+    <path d="M20.6 3.6v4.4h-4.4" opacity=".55"></path>
+  </svg>
+  <div>
+    <h2>请横过来弹</h2>
+    <p>手机竖屏放不下琴键，<br>横屏后键更宽、更好按。</p>
+  </div>
+  <div class="tag">横屏 = 最佳手感</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 音符数据 ================= */
+  const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const START_MIDI = 21;   // A0
+  const END_MIDI   = 108;  // C8  → 共 88 键
+
+  // ===== 电脑键盘映射：两排键覆盖两个八度，基准音（C）可用 ← → 整八度切换 =====
+  // 值是「相对基准 C 的半音偏移」。偏移 0 必须是 C（白键），否则下排白键会错位压到黑键上。
+  const KEY_OFFSETS = {
+    z: 0,  s: 1,  x: 2,  d: 3,  c: 4,  v: 5,  g: 6,  b: 7,  h: 8,  n: 9,  j: 10, m: 11,
+    q: 12, '2': 13, w: 14, '3': 15, e: 16, r: 17, '5': 18, t: 19, '6': 20, y: 21, '7': 22, u: 23, i: 24
+  };
+  // 基准只能是 C（12 的倍数），这样下排白键永远落在白键上。
+  // 基准从 C0 到 C6，每个基准管 25 个半音，并集正好覆盖 A0–C8 全部 88 键：
+  //   base 12 → 只到 A0/B0/B1 一带（再往下的键不存在，自动失效）
+  //   base 84 → 最高到 84+24 = 108 = C8
+  const OCTAVE_BASES = [12, 24, 36, 48, 60, 72, 84];
+  const DEFAULT_BASE_INDEX = 4;          // 索引 4 = MIDI 60 = 中央 C
+  let baseIndex = DEFAULT_BASE_INDEX;
+  let baseMidi  = OCTAVE_BASES[baseIndex];
+
+  let MIDI_TO_KEY = {};                  // midi -> 键帽字符（随八度重建）
+  const inRange = function (m) { return m >= START_MIDI && m <= END_MIDI; };
+
+  // 用当前基准重建「midi → 键帽」映射，越界的音直接不给映射
+  function buildKeymap() {
+    const map = {};
+    Object.keys(KEY_OFFSETS).forEach(function (k) {
+      const midi = baseMidi + KEY_OFFSETS[k];
+      if (inRange(midi)) map[midi] = k.toUpperCase();
+    });
+    MIDI_TO_KEY = map;
+    return map;
+  }
+  buildKeymap();
+
+  const isBlack  = function (m) { return NAMES[m % 12].indexOf('#') >= 0; };
+  const midiName = function (m) { return NAMES[m % 12] + (Math.floor(m / 12) - 1); };
+  const midiFreq = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
+  const fmtFreq  = function (f) { return f >= 1000 ? Math.round(f) : f.toFixed(1); };
+  const isC      = function (m) { return m % 12 === 0; };
+
+  // 生成键位
+  const whiteNotes = [];
+  const blackNotes = [];
+  let whiteCount = 0;
+  for (let m = START_MIDI; m <= END_MIDI; m++) {
+    if (isBlack(m)) {
+      blackNotes.push({ midi: m, afterWhite: whiteCount - 1 });
+    } else {
+      whiteNotes.push({ midi: m, index: whiteCount });
+      whiteCount++;
+    }
+  }
+  const TOTAL_WHITE = whiteNotes.length;   // 52
+
+  /* ================= 渲染键盘 ================= */
+  const whitesEl = document.getElementById('whites');
+  const blacksEl = document.getElementById('blacks');
+  const keysEl   = document.getElementById('keys');
+  const keyEls   = new Map();   // midi -> element
+
+  // 键区总宽与单键宽都用 CSS 变量驱动，JS 只算黑键的位置
+  keysEl.style.width = 'calc(var(--white-w) * ' + TOTAL_WHITE + ')';
+
+  whiteNotes.forEach(function (n) {
+    const el = document.createElement('div');
+    el.className = 'key-w';
+    if (isC(n.midi)) el.classList.add('is-c');
+    el.dataset.midi = String(n.midi);
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', midiName(n.midi));
+
+    const kb = document.createElement('span');
+    kb.className = 'kb';
+    el.appendChild(kb);
+
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    // C 键标完整音名（含八度），其余只标音级，避免 88 键太密
+    nm.textContent = isC(n.midi) ? midiName(n.midi) : NAMES[n.midi % 12];
+    el.appendChild(nm);
+
+    whitesEl.appendChild(el);
+    keyEls.set(n.midi, el);
+  });
+
+  blackNotes.forEach(function (n) {
+    const el = document.createElement('div');
+    el.className = 'key-b';
+    el.dataset.midi = String(n.midi);
+    el.setAttribute('role', 'button');
+    el.setAttribute('aria-label', midiName(n.midi));
+    // 黑键居中压在第 afterWhite 个白键的右边界上
+    el.style.left  = 'calc(' + (n.afterWhite + 1) + ' * var(--white-w) - var(--black-w) / 2)';
+    el.style.width = 'var(--black-w)';
+
+    const kb = document.createElement('span');
+    kb.className = 'kb';
+    el.appendChild(kb);
+
+    blacksEl.appendChild(el);
+    keyEls.set(n.midi, el);
+  });
+
+  // 按当前八度基准刷新键帽标签（不在映射内的键清空标签、去掉 has-map）
+  function refreshKeyLabels() {
+    const map = buildKeymap();
+    keyEls.forEach(function (el, midi) {
+      const k = map[midi];
+      const kb = el.querySelector('.kb');
+      if (k) {
+        el.classList.add('has-map');
+        if (kb) kb.textContent = k;
+      } else {
+        el.classList.remove('has-map');
+        if (kb) kb.textContent = '';
+      }
+    });
+  }
+  refreshKeyLabels();
+
+  /* ================= 音频引擎 ================= */
+  let ctx = null, master = null;
+  let waveType = 'piano';
+  let sustainOn = false;
+  let volume = 0.7;
+
+  const voices  = new Map();   // midi -> { osc, gain, state }
+  const pressed = new Set();   // 物理按住中的 midi
+
+  const volumeToGain = function (v) { return Math.pow(v, 1.7); };
+
+  function ensureAudio() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+
+    master = ctx.createGain();
+    master.gain.value = volumeToGain(volume);
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 22;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.004;
+    comp.release.value = 0.25;
+
+    master.connect(comp);
+    comp.connect(ctx.destination);
+    return ctx;
+  }
+
+  function fadeOut(gainNode, now, dur) {
+    const g = gainNode.gain;
+    try {
+      if (typeof g.cancelAndHoldAtTime === 'function') {
+        g.cancelAndHoldAtTime(now);
+      } else {
+        const current = g.value;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(Math.max(current, 0.0001), now);
+      }
+      g.exponentialRampToValueAtTime(0.0001, now + dur);
+    } catch (e) {
+      try {
+        g.cancelScheduledValues(now);
+        g.linearRampToValueAtTime(0, now + dur);
+      } catch (e2) { /* 已结束 */ }
+    }
+  }
+
+  function press(midi) {
+    if (!ensureAudio()) return;
+    const now = ctx.currentTime;
+
+    const old = voices.get(midi);
+    if (old) stopVoice(old, 0.05);
+
+    const freq = midiFreq(midi);
+    let voice;
+
+    if (waveType === 'piano') {
+      // 真实钢琴靠的是「一整个泛音列一起响」，而不是一个波形。
+      // 低音尤其需要很多泛音：A0(27.5Hz) 在人耳/小喇叭里几乎听不到基频，
+      // 我们听到的"钢琴低音"其实是第 5–20 个泛音堆出来的厚度。
+      // 单个 triangle/sawtooth 只有理想谐波，听起来像电子音 —— 这是低音发假的主因。
+      voice = synthPianoNote(midi, freq, now);
+    } else {
+      // 电子音色（三角/正弦/方波/锯齿）：保留原来的单振荡器路径
+      voice = synthSimpleNote(midi, freq, now);
+    }
+    if (!voice) return;
+
+    voices.set(midi, voice);
+    renderReadout(midi);
+    refreshKeyStates();
+  }
+
+  // 电子音色：单振荡器 + 低通 + 固定包络
+  function synthSimpleNote(midi, freq, now) {
+    const out = ctx.createGain();
+    out.connect(master);
+
+    const osc = ctx.createOscillator();
+    osc.type = waveType;
+    osc.frequency.setValueAtTime(freq, now);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(freq * 7, 12000), now);
+    filter.Q.setValueAtTime(0.6, now);
+
+    const g = ctx.createGain();
+    const peak = 0.85;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.007);
+    g.gain.exponentialRampToValueAtTime(peak * 0.45, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(peak * 0.16, now + 1.10);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 4.20);
+
+    osc.connect(filter);
+    filter.connect(g);
+    g.connect(out);
+    osc.start(now);
+    osc.stop(now + 4.3);
+
+    const voice = { midi: midi, out: out, oscs: [osc], noise: null, state: 'held' };
+    osc.onended = function () {
+      if (voices.get(midi) === voice) {
+        voices.delete(midi);
+        refreshKeyStates();
+      }
+    };
+    return voice;
+  }
+
+  // 音区归一化：0 = 最低音 A0，1 = 最高音 C8
+  function keyIndex(midi) { return Math.max(0, Math.min(1, (midi - 21) / 87)); }
+
+  // 钢琴音色合成：加法合成 + 音区相关的包络/亮度
+  function synthPianoNote(midi, freq, now) {
+    const t = keyIndex(midi);              // 0 低音 → 1 高音
+
+    const out = ctx.createGain();          // 本音总输出
+    const peak = 0.85;
+
+    // ---- 泛音列 ----
+    // 低音给到 24 个泛音，高音收敛到 4 个（高频泛音超出听感范围，且会发刺）
+    const maxHarm = Math.max(4, Math.round(24 - 20 * t));
+    // 低音衰减慢（钢琴低音余音很长），高音衰减快
+    const decay = 0.35 + 9.5 * (1 - t) * (1 - t);   // 秒：低音 ~9.8s，高音 ~0.35s
+    const bright = Math.pow(1 - t, 1.4);            // 低音更"厚"，高音更"清"
+    const nyquist = ctx.sampleRate / 2;
+    const limit = Math.min(nyquist * 0.9, 16000);
+
+    // 第一遍：算出各次泛音的相对幅度，并求和用于归一化。
+    // 不做归一化的话 24 个正弦叠加会削波（总和可达基频的 6 倍）。
+    const amps = [];
+    let ampSum = 0;
+    for (let n = 1; n <= maxHarm; n++) {
+      if (freq * n > limit) break;
+      let amp = 1 / Math.pow(n, 1.25 * (1 - 0.45 * bright));
+      amp *= Math.exp(-n * (0.045 + 0.10 * t));      // 高音区抑制高次泛音，避免尖锐
+      if (n === 1) amp *= 1.0 + 0.7 * t;             // 基频给足，保证音高明确
+      amps.push(amp);
+      ampSum += amp;
+    }
+    if (!amps.length) return null;
+    // 按幅度和归一化到统一响度：正弦叠加的实际峰值 ≈ 幅度和
+    const norm = 1 / Math.max(ampSum, 1);
+
+    const oscs = [];
+    for (let i = 0; i < amps.length; i++) {
+      const n = i + 1;
+      const hFreq = freq * n;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';                   // 用正弦叠加，谐波关系精确、不会混入非谐波
+      // 真实琴弦有轻微"张力不谐和"，泛音略高于整数倍，声音才不像合成器
+      const stretch = 1 + 0.00018 * n * n;
+      osc.frequency.setValueAtTime(hFreq * stretch, now);
+
+      const hPeak = amps[i] * norm * peak;
+      const hDecay = decay / Math.pow(n, 0.62);      // 高次泛音衰减更快 → "亮头暗尾"
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.max(hPeak, 0.0002), now + 0.006);
+      g.gain.exponentialRampToValueAtTime(Math.max(hPeak * 0.34, 0.0002), now + 0.11);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + hDecay);
+
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + hDecay + 0.05);
+      oscs.push(osc);                      // 记录引用：提前松手时要能主动停掉
+    }
+
+    // ---- 击弦噪声（hammer noise）----
+    // 真实钢琴按下瞬间有一记短促的"嗒"，缺失会让所有音都像电子琴
+    const noiseLen = 0.045;
+    const buf = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * noiseLen), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      // 指数衰减的白噪声
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / data.length, 5);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const nFilter = ctx.createBiquadFilter();
+    nFilter.type = 'bandpass';
+    // 低音击弦声更闷、高音更脆
+    nFilter.frequency.setValueAtTime(400 + 2600 * t, now);
+    nFilter.Q.setValueAtTime(0.9, now);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.19 * (1 - 0.45 * t), now);
+    noise.connect(nFilter);
+    nFilter.connect(nGain);
+    nGain.connect(out);
+
+    noise.start(now);
+    noise.stop(now + noiseLen);
+
+    out.connect(master);
+
+    const voice = { midi: midi, out: out, noise: noise, oscs: oscs, state: 'held' };
+    // 用最后一个泛音的结束时间做清理
+    setTimeout(function () {
+      if (voices.get(midi) === voice) {
+        voices.delete(midi);
+        refreshKeyStates();
+      }
+    }, Math.min(decay * 1000 + 300, 30000));
+
+    return voice;
+  }
+
+  function stopVoice(voice, dur) {
+    if (!ctx) return;
+    fadeOut(voice.out.gain, ctx.currentTime, dur);
+    const stopAt = ctx.currentTime + dur + 0.02;
+    // 提前松手时必须主动停掉所有泛音振荡器，
+    // 否则它们会一直跑到各自的 stop 时刻（低音可达近 10 秒），白白占 CPU。
+    if (voice.oscs) {
+      for (let i = 0; i < voice.oscs.length; i++) {
+        try { voice.oscs[i].stop(stopAt); } catch (e) { /* 已停止 */ }
+      }
+    }
+    // 噪声源已经排好 stop，重复调用会抛 InvalidStateError，忽略即可
+    try { voice.noise.stop(stopAt); } catch (e) { /* 已结束 */ }
+    if (voices.get(voice.midi) === voice) voices.delete(voice.midi);
+    refreshKeyStates();
+  }
+
+  function release(midi) {
+    pressed.delete(midi);
+    const v = voices.get(midi);
+    if (v) {
+      if (sustainOn) v.state = 'sustained';
+      else stopVoice(v, 0.22);
+    }
+    refreshKeyStates();
+  }
+
+  function releaseAllSustained() {
+    Array.from(voices.values()).forEach(function (v) {
+      if (v.state === 'sustained') stopVoice(v, 0.24);
+    });
+  }
+
+  function releaseEverything() {
+    Array.from(pressed).forEach(function (m) { release(m); });
+    pointerNotes.clear();
+    activePointers.clear();
+    anchorOnly.clear();
+    panning = false;
+  }
+
+  /* ================= 界面状态 ================= */
+  const readoutEl = document.getElementById('readout');
+  const rangeEl   = document.getElementById('rangeText');
+  const octaveBadge = document.getElementById('octaveBadge');
+
+  function renderReadout(midi) {
+    readoutEl.textContent = midiName(midi) + ' · ' + fmtFreq(midiFreq(midi)) + ' Hz';
+  }
+
+  function refreshKeyStates() {
+    keyEls.forEach(function (el, midi) {
+      const v = voices.get(midi);
+      el.classList.toggle('active', pressed.has(midi));
+      el.classList.toggle('sustained', !pressed.has(midi) && !!v && v.state === 'sustained');
+    });
+  }
+
+  /* ================= 滚动：可见音域 / 回到 C4 / 自动跟随 ================= */
+  const pianoEl = document.getElementById('piano');
+  const pointerNotes = new Map();   // pointerId -> midi（只有落点在琴键上的指针才在这里）
+  const activePointers = new Map(); // pointerId -> {x0, y0, x, y}
+  const anchorOnly = new Set();     // 落点在留白、仅作平移锚点的指针
+
+  let panning = false;
+  let panAnchorX = 0;    // 增量平移锚点：每帧只累加位移差，手指增减时不会跳变
+
+  // 参与平移的锚点横坐标（最多取前两指的均值）
+  function currentPanAnchor() {
+    const pts = Array.from(activePointers.values()).slice(0, 2);
+    if (!pts.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < pts.length; i++) sum += pts[i].x;
+    return sum / pts.length;
+  }
+
+  const C4_MIDI = 60;
+
+  function whiteWidth() {
+    const el = keyEls.get(21);          // A0，第一个白键
+    return el ? el.getBoundingClientRect().width : 44;
+  }
+
+  // 视口内可见的起止音名
+  function updateRangeText() {
+    const pr = pianoEl.getBoundingClientRect();
+    let first = null, last = null;
+    keyEls.forEach(function (el, midi) {
+      if (isBlack(midi)) return;        // 只用白键判断区间
+      const r = el.getBoundingClientRect();
+      const visibleLeft  = r.right > pr.left + 2;
+      const visibleRight = r.left < pr.right - 2;
+      if (visibleLeft && visibleRight) {
+        if (first === null) first = midiName(midi);
+        last = midiName(midi);
+      }
+    });
+    if (first && last) rangeEl.textContent = first + ' – ' + last;
+    else rangeEl.textContent = '—';
+  }
+
+  // 让某个音出现在视口内（仅键盘触发时用，避免触摸时页面乱跳）
+  function ensureVisible(midi) {
+    const el = keyEls.get(midi);
+    if (!el) return;
+    const pr = pianoEl.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const margin = pr.width * 0.12;
+    if (er.left < pr.left + margin) {
+      pianoEl.scrollLeft += (er.left - pr.left) - margin;
+    } else if (er.right > pr.right - margin) {
+      pianoEl.scrollLeft += (er.right - pr.right) + margin;
+    }
+  }
+
+  // 回到中央 C 附近（C4 落在视口左侧约 32% 处）
+  //
+  // 实现说明（踩过的坑）：不要用原生 scrollTo({behavior:'smooth'})，也不要用 rAF 驱动缓动。
+  // 实测在部分环境（后台标签页 / 无头自动化）里：
+  //   - scrollTo 的 smooth 被静默忽略，从 scrollLeft=1254 请求滚到 673，位置纹丝不动；
+  //   - requestAnimationFrame 根本不回调（实测 rafFired=false），rAF 缓动会永远停在起点。
+  // 两者都表现为「点了 ⟲C4 没反应」。这里改用 setTimeout 逐帧推进：可见时约 60fps 平滑，
+  // 被节流时第一帧就因进度 p≥1 直接到位，无论如何都能回到目标位置。
+  let scrollTimer = null;
+
+  function cancelScrollAnim() {
+    if (scrollTimer !== null) {
+      clearTimeout(scrollTimer);
+      scrollTimer = null;
+    }
+  }
+
+  function animateScrollTo(targetLeft, duration) {
+    cancelScrollAnim();
+    const start = pianoEl.scrollLeft;
+    const delta = targetLeft - start;
+    if (Math.abs(delta) < 1) { pianoEl.scrollLeft = targetLeft; return; }
+
+    const dur = duration || 240;
+    const t0 = performance.now();
+
+    function tick() {
+      const p = Math.min(1, (performance.now() - t0) / dur);
+      // easeOutCubic：起步快、收尾稳
+      const e = 1 - Math.pow(1 - p, 3);
+      pianoEl.scrollLeft = start + delta * e;
+      if (p < 1) {
+        scrollTimer = setTimeout(tick, 16);
+      } else {
+        pianoEl.scrollLeft = targetLeft;   // 收尾对齐，避免浮点残留
+        scrollTimer = null;
+        updateRangeText();
+      }
+    }
+    scrollTimer = setTimeout(tick, 16);
+  }
+
+  function goHomeC4(smooth) {
+    const el = keyEls.get(C4_MIDI);
+    if (!el) return;
+    const max = Math.max(0, pianoEl.scrollWidth - pianoEl.clientWidth);
+    const target = Math.max(0, Math.min(el.offsetLeft - pianoEl.clientWidth * 0.32, max));
+    if (smooth) animateScrollTo(target);
+    else { cancelScrollAnim(); pianoEl.scrollLeft = target; }
+  }
+
+  /* ================= 鼠标 / 触摸 / 多指 ================= */
+  // 判断某点压着哪个琴键。
+  // 只用于滑奏（pointermove）——按下时的目标键直接用 e.target，那才是权威的。
+  // 注意：这里必须用 elementFromPoint 而不是 e.target。
+  // 因为 pointerdown 里调用了 setPointerCapture，之后所有 pointermove 的
+  // e.target 都会被浏览器重定向到「捕获的那个键」，用它判断会让滑奏永远停在起始音。
+  function noteAtPoint(x, y) {
+    const el = document.elementFromPoint(x, y);
+    const key = el && el.closest ? el.closest('[data-midi]') : null;
+    return key ? Number(key.dataset.midi) : null;
+  }
+
+  const PAN_SLOP = 14;   // 双指平移判定阈值（px）
+
+  pianoEl.addEventListener('pointerdown', function (e) {
+    cancelScrollAnim();          // 用户开始操作就停掉自动滚动，避免抢滚动条
+    const key = e.target.closest('[data-midi]');
+    e.preventDefault();
+
+    // 落点不是琴键（琴体 padding / 键区左右留白）时也要登记指针：
+    // 否则第二根手指按在留白上不会进入 activePointers，双指平移就失效。
+    // 这类指针只作平移锚点，不发声、不滑奏。
+    if (key && key.setPointerCapture) {
+      try { key.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    }
+
+    activePointers.set(e.pointerId, {
+      x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY
+    });
+
+    if (!key || key.dataset.midi === undefined) {
+      anchorOnly.add(e.pointerId);
+      return;
+    }
+
+    const midi = Number(key.dataset.midi);
+    pointerNotes.set(e.pointerId, midi);
+    if (!pressed.has(midi)) {
+      pressed.add(midi);
+      press(midi);
+    }
+  });
+
+  pianoEl.addEventListener('pointermove', function (e) {
+    const p = activePointers.get(e.pointerId);
+    if (!p) return;
+    p.x = e.clientX;
+    p.y = e.clientY;
+
+    // 已进入平移：按增量位移拖动滚动（每帧累加差值，手指增减不跳变）
+    if (panning) {
+      const anchor = currentPanAnchor();
+      const dx = anchor - panAnchorX;
+      if (dx) {
+        pianoEl.scrollLeft -= dx;   // 内容跟手：手指右移 → 内容右移 → scrollLeft 减小
+        panAnchorX = anchor;
+        updateRangeText();
+      }
+      return;
+    }
+
+    // 双指拖动超过阈值 → 判定为「想平移」（不限方向，横屏下竖着拖也能平移），撤掉当前所有音
+    if (activePointers.size >= 2) {
+      const pts = Array.from(activePointers.values());
+      const a = pts[0], b = pts[1];
+      const avgDx = ((a.x - a.x0) + (b.x - b.x0)) / 2;
+      const avgDy = ((a.y - a.y0) + (b.y - b.y0)) / 2;
+      if (Math.hypot(avgDx, avgDy) > PAN_SLOP) {
+        panning = true;
+        // 锚点取「按下时的起点」，这样触发阈值前累计的位移不会丢，
+        // 内容从第一下移动就完全跟手（否则会吞掉一段位移，感觉迟滞）
+        panAnchorX = (a.x0 + b.x0) / 2;
+        // 平移优先：撤销正在响的音，避免拖动手势一路弹奏
+        Array.from(pressed).forEach(function (m) { release(m); });
+        pointerNotes.clear();
+        anchorOnly.clear();
+        return;
+      }
+    }
+
+    // 单指滑奏（落点在留白的手指只作平移锚点，不发声）
+    if (anchorOnly.has(e.pointerId)) return;
+    if (!pointerNotes.has(e.pointerId)) return;
+    const prev = pointerNotes.get(e.pointerId);
+    const next = noteAtPoint(e.clientX, e.clientY);
+    if (next === prev) return;
+
+    pointerNotes.set(e.pointerId, next);
+    if (prev !== null && prev !== undefined) release(prev);
+    // 滑出琴键再滑回来时也要能重新发声
+    if (next !== null && next !== undefined && !pressed.has(next)) {
+      pressed.add(next);
+      press(next);
+    }
+  });
+
+  function endPointer(e) {
+    activePointers.delete(e.pointerId);
+    anchorOnly.delete(e.pointerId);
+    const midi = pointerNotes.get(e.pointerId);
+    pointerNotes.delete(e.pointerId);
+    if (midi !== null && midi !== undefined) release(midi);
+    // 双指剩不到两根就退出平移
+    if (panning && activePointers.size < 2) {
+      panning = false;
+      pointerNotes.clear();
+      anchorOnly.clear();
+    } else if (panning) {
+      panAnchorX = currentPanAnchor();   // 仍有两指：重设锚点，避免跳变
+    }
+  }
+  pianoEl.addEventListener('pointerup', endPointer);
+  pianoEl.addEventListener('pointercancel', endPointer);
+  pianoEl.addEventListener('pointerleave', function (e) {
+    if (e.buttons === 0 && activePointers.has(e.pointerId)) endPointer(e);
+  });
+
+  // 滚轮：纵向滚轮也用来横向平移；横向滚动交给浏览器原生
+  pianoEl.addEventListener('wheel', function (e) {
+    cancelScrollAnim();          // 滚轮操作优先，停掉自动滚动
+    const adx = Math.abs(e.deltaX), ady = Math.abs(e.deltaY);
+    if (adx >= ady) return;
+    // deltaMode 归一化：0=像素 1=行(约 16px) 2=页(视口宽)，否则触控板一行只滚几个像素
+    let delta = e.deltaY;
+    if (e.deltaMode === 1) delta *= 16;
+    else if (e.deltaMode === 2) delta *= pianoEl.clientWidth || 400;
+    pianoEl.scrollLeft += delta;
+    e.preventDefault();
+  }, { passive: false });
+
+  pianoEl.addEventListener('scroll', updateRangeText);
+
+  /* ================= 电脑键盘 ================= */
+  function isTypingTarget(t) {
+    if (!t) return false;
+    const tag = t.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
+  }
+
+  // ===== 八度切换 =====
+  function octaveName(midi) { return midiName(midi); }   // 如 C4
+
+  function setOctave(nextIndex, opts) {
+    const o = opts || {};
+    nextIndex = Math.max(0, Math.min(OCTAVE_BASES.length - 1, nextIndex));
+    if (nextIndex === baseIndex && !o.force) return;
+
+    // 切八度前必须把所有正在响的音放掉，否则旧音高会"卡"在旧八度上
+    Array.from(pressed).forEach(function (m) { release(m); });
+    baseIndex = nextIndex;
+    baseMidi  = OCTAVE_BASES[baseIndex];
+    refreshKeyLabels();
+    updateOctaveBadge();
+
+    // 把新基准的 C 滚进视口，让用户立刻看到键盘对应到哪一段
+    // 用同一套 rAF 缓动，避免依赖原生平滑滚动（在部分环境下会被静默忽略）
+    const cEl = keyEls.get(baseMidi);
+    if (cEl && o.scroll !== false) {
+      const max = Math.max(0, pianoEl.scrollWidth - pianoEl.clientWidth);
+      const target = Math.max(0, Math.min(cEl.offsetLeft - pianoEl.clientWidth * 0.32, max));
+      animateScrollTo(target);
+    }
+    renderReadout(baseMidi);
+  }
+
+  function updateOctaveBadge() {
+    if (!octaveBadge) return;
+    // 用「实际映射到的音」显示范围，而不是基准 + 24：
+    // 最低档基准 C0 以下并不存在（钢琴最低 A0），写 C0 会误导。
+    const lo = Math.max(baseMidi, START_MIDI);
+    const hi = Math.min(baseMidi + 24, END_MIDI);
+    octaveBadge.textContent = octaveName(lo) + '–' + octaveName(hi);
+    octaveBadge.setAttribute('data-at-min', baseIndex === 0 ? '1' : '0');
+    octaveBadge.setAttribute('data-at-max', baseIndex === OCTAVE_BASES.length - 1 ? '1' : '0');
+    syncOctaveButtons();
+  }
+
+  // 每次都重新取元素，避免与下方控件初始化产生 TDZ 顺序问题
+  function syncOctaveButtons() {
+    const dn = document.getElementById('octDown');
+    const up = document.getElementById('octUp');
+    if (dn) dn.disabled = baseIndex <= 0;
+    if (up) up.disabled = baseIndex >= OCTAVE_BASES.length - 1;
+  }
+
+  // 键盘按键 → midi（基准 + 偏移，越界返回 null）
+  function midiForKey(keyName) {
+    const off = KEY_OFFSETS[String(keyName).toLowerCase()];
+    if (off === undefined) return null;
+    const m = baseMidi + off;
+    return inRange(m) ? m : null;
+  }
+
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (isTypingTarget(e.target)) return;
+
+    // ← → 整八度切换（同时支持左右方向键的长按连切由 OS 的 repeat 处理，这里放行 repeat）
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      setOctave(baseIndex + (e.key === 'ArrowRight' ? 1 : -1));
+      return;
+    }
+
+    const midi = midiForKey(e.key);
+    if (midi === null) return;
+    e.preventDefault();
+    if (pressed.has(midi)) return;
+
+    pressed.add(midi);
+    press(midi);
+    ensureVisible(midi);   // 键盘弹奏时自动把该键滚进视口
+  });
+
+  window.addEventListener('keyup', function (e) {
+    if (isTypingTarget(e.target)) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return;
+    const midi = midiForKey(e.key);
+    if (midi === null) return;
+    if (!pressed.has(midi)) return;
+    release(midi);
+  });
+
+  window.addEventListener('blur', function () {
+    Array.from(pressed).forEach(function (m) { release(m); });
+    pointerNotes.clear();
+    activePointers.clear();
+    anchorOnly.clear();
+    panning = false;
+    refreshKeyStates();
+  });
+
+  // 横竖屏切换复位，避免转屏丢 pointerup 造成卡键
+  let lastPortrait = window.matchMedia('(orientation: portrait)').matches;
+  const mql = window.matchMedia('(orientation: portrait)');
+  function onOrientChange() {
+    const cur = mql.matches;
+    if (cur === lastPortrait) return;
+    lastPortrait = cur;
+    releaseEverything();
+    refreshKeyStates();
+    // 转屏后布局尺寸变化，用 setTimeout 让新布局先生效再定位（不用 rAF，见上）
+    setTimeout(function () { goHomeC4(false); }, 0);
+  }
+  if (mql.addEventListener) mql.addEventListener('change', onOrientChange);
+  else if (mql.addListener) mql.addListener(onOrientChange);
+
+  /* ================= 控件 ================= */
+  const volumeEl = document.getElementById('volume');
+  const volumeOut = document.getElementById('volumeOut');
+  const waveEl = document.getElementById('wave');
+  const sustainEl = document.getElementById('sustain');
+  const sustainText = document.getElementById('sustainText');
+  const homeBtn = document.getElementById('homeC4');
+
+  volumeEl.addEventListener('input', function () {
+    volume = volumeEl.valueAsNumber / 100;
+    volumeOut.textContent = String(Math.round(volume * 100));
+    volumeEl.style.background =
+      'linear-gradient(90deg,var(--accent) 0%,var(--accent) ' + (volume * 100) + '%,#394050 ' + (volume * 100) + '%)';
+    if (master) master.gain.setTargetAtTime(volumeToGain(volume), ctx.currentTime, 0.02);
+  });
+
+  waveEl.addEventListener('click', function (e) {
+    const btn = e.target.closest('button[data-wave]');
+    if (!btn) return;
+    waveType = btn.dataset.wave;
+    Array.prototype.forEach.call(waveEl.children, function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+  });
+
+  sustainEl.addEventListener('click', function () {
+    sustainOn = !sustainOn;
+    sustainEl.setAttribute('aria-pressed', String(sustainOn));
+    sustainText.textContent = sustainOn ? '开' : '关';
+    if (!sustainOn) releaseAllSustained();
+    refreshKeyStates();
+  });
+
+  homeBtn.addEventListener('click', function () { goHomeC4(true); });
+
+  // ===== 八度按钮 =====
+  const octDownBtn = document.getElementById('octDown');
+  const octUpBtn   = document.getElementById('octUp');
+
+  octDownBtn.addEventListener('click', function () { setOctave(baseIndex - 1); });
+  octUpBtn.addEventListener('click',   function () { setOctave(baseIndex + 1); });
+
+  updateOctaveBadge();
+
+  window.addEventListener('resize', function () {
+    updateRangeText();
+  });
+
+  /* ================= 坐标自检 ================= */
+  // 用途：一旦"点不准"就能看出来是哪一层断了。
+  // 准星画在 e.clientX/e.clientY 上——这是浏览器交给我们的事件坐标。
+  // 如果准星不跟手（比如鼠标在左、准星在右下），说明浏览器"鼠标→页面坐标"映射错了，
+  // 那是窗口缩放/DPR 的问题，页面代码无法修正；
+  // 如果准星跟手、但发声音不对，才是本页面的命中逻辑问题。
+  const probeEl  = document.getElementById('probe');
+  const probeBtn = document.getElementById('probeBtn');
+  const pV = probeEl.querySelector('.v');
+  const pH = probeEl.querySelector('.h');
+  const pDot = probeEl.querySelector('.dot');
+  const pHud = probeEl.querySelector('.hud');
+  let probeOn = false;
+
+  function probeReport(e) {
+    const x = e.clientX, y = e.clientY;
+    pV.style.left = x + 'px';
+    pH.style.top  = y + 'px';
+    pDot.style.left = x + 'px';
+    pDot.style.top  = y + 'px';
+
+    const el = document.elementFromPoint(x, y);
+    const keyEl = el && el.closest ? el.closest('[data-midi]') : null;
+    const hit = keyEl ? (keyEl.dataset.name || ('midi ' + keyEl.dataset.midi)) : (el ? (el.id || el.className || el.tagName) : '无');
+
+    // 页面自己认为的事件坐标 vs 该点下真实元素，用来分辨"坐标错"还是"命中错"
+    const pr = pianoEl.getBoundingClientRect();
+    const kx = keyEl ? Math.round(x - keyEl.getBoundingClientRect().left) : -1;
+    pHud.innerHTML =
+      '<b>客户端坐标</b> clientX=' + x.toFixed(1) + '  clientY=' + y.toFixed(1) + '\n' +
+      '<b>命中元素</b> ' + hit + (kx >= 0 ? '（距该键左边缘 ' + kx + 'px）' : '') + '\n' +
+      '<b>琴体矩形</b> left=' + Math.round(pr.left) + ' top=' + Math.round(pr.top) +
+        ' w=' + Math.round(pr.width) + ' h=' + Math.round(pr.height) + '\n' +
+      '<b>视口</b> ' + window.innerWidth + '×' + window.innerHeight +
+        '  dpr=' + window.devicePixelRatio +
+        '  缩放=' + Math.round((window.outerWidth / window.innerWidth) * 100) / 100 + '\n' +
+      '<b>判定</b> 准星若与鼠标重合→坐标正确；只在琴键上错音→命中逻辑问题\n' +
+      '提示：网址栏右侧的缩放应显示 100%';
+  }
+
+  function bindProbe() {
+    window.addEventListener('pointermove', function (e) {
+      if (probeOn) probeReport(e);
+    }, true);
+  }
+
+  probeBtn.addEventListener('click', function () {
+    probeOn = !probeOn;
+    probeEl.classList.toggle('on', probeOn);
+    probeBtn.classList.toggle('on', probeOn);
+    probeBtn.setAttribute('aria-pressed', probeOn ? 'true' : 'false');
+    if (probeOn) {
+      pHud.innerHTML = '移动鼠标 / 手指到琴键上，准星即为浏览器收到的坐标。\n若准星明显偏离你的鼠标位置 → 窗口缩放或 DPR 映射问题。';
+    }
+  });
+  bindProbe();
+
+  /* ================= 初始化 ================= */
+  refreshKeyStates();
+  // 等布局稳定后再定位到中央 C。
+  // 不用 rAF：该环境里 rAF 可能不回调，会导致初始化定位失效（实测 rafFired=false）。
+  setTimeout(function () {
+    goHomeC4(false);
+    updateRangeText();
+  }, 0);
+  window.addEventListener('load', function () {
+    goHomeC4(false);
+    updateRangeText();
+  });
+})();
+</script>
+</body>
+</html>
